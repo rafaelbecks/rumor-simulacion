@@ -66,6 +66,7 @@ const params = {
   tapaAngulo: 30,
   tapaRotY: 0,
   tapaSombra: 1.8,
+  tapaVisible: false,
   criaturas: 1,
   criaturasRadio: 1.2,
   audioVisible: true,
@@ -1099,8 +1100,8 @@ function buildCables() {
   const rad = Math.max(0.08, vesselMetrics.radius * 0.72);
   const y0 = vesselMetrics.topY * 0.92;
   const top = Math.max(0.25, ROOM.ceil - 0.03 - params.vasoY);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
     const x = Math.cos(a) * rad;
     const z = Math.sin(a) * rad;
     cableGroup.add(cable(new THREE.Vector3(x, y0, z), new THREE.Vector3(x * 0.15, top, z * 0.15)));
@@ -1144,14 +1145,19 @@ function placeTransducer() {
   const ang = THREE.MathUtils.degToRad(params.resonadorAngulo);
   const R = vesselMetrics.radius;
   if (params.resonadorLugar === "pared") {
-    const y = (vesselMetrics.bottomY + vesselMetrics.waterY) * 0.55;
-    const rr = R + 0.012;
+    const puckR = 0.06;
+    const y = THREE.MathUtils.clamp(
+      vesselMetrics.topY - puckR - 0.01,
+      vesselMetrics.bottomY + puckR,
+      vesselMetrics.topY - 0.01
+    );
+    const rr = Math.max(0.03, R - 0.03);
     transducer.position.set(Math.cos(ang) * rr, y, Math.sin(ang) * rr);
-    const inward = new THREE.Vector3(-Math.cos(ang), 0, -Math.sin(ang));
-    transducer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), inward.normalize());
+    const outward = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
+    transducer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), outward.normalize());
   } else {
-    const orbit = THREE.MathUtils.clamp(params.resonadorRadio, 0, 1) * R * 0.78;
-    transducer.position.set(Math.cos(ang) * orbit, vesselMetrics.bottomY - 0.02, Math.sin(ang) * orbit);
+    const orbit = THREE.MathUtils.clamp(params.resonadorRadio, 0, 1) * R * 0.55;
+    transducer.position.set(Math.cos(ang) * orbit, vesselMetrics.bottomY + 0.02, Math.sin(ang) * orbit);
     transducer.rotation.set(0, ang, 0);
   }
   transducer.scale.setScalar(1.15);
@@ -1485,6 +1491,11 @@ function roomBeamHit(origin, dir) {
 
 function updateShadow() {
   if (!projMat || !lidGroup) return;
+  lidGroup.visible = params.tapaVisible;
+  if (!params.tapaVisible) {
+    projMat.uniforms.uGobo.value = 0;
+    return;
+  }
   lidGroup.updateWorldMatrix(true, false);
   const center = new THREE.Vector3().setFromMatrixPosition(lidGroup.matrixWorld);
   const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(lidGroup.quaternion).normalize();
@@ -1767,21 +1778,13 @@ function createSpeaker() {
 function buildAudioGear() {
   const sub = createSubwoofer();
   sub.group.name = "subwoofer";
-  const left = createSpeaker();
-  left.group.name = "altavoz_1";
-  const right = createSpeaker();
-  right.group.name = "altavoz_2";
-  audioGear = [sub, left, right];
+  audioGear = [sub];
   audioGear.forEach((item) => scene.add(item.group));
   placeAudioGear();
 }
 
 function placeAudioGear() {
-  const spots = [
-    [params.subX, params.subZ, params.subRot],
-    [params.spk1X, params.spk1Z, params.spk1Rot],
-    [params.spk2X, params.spk2Z, params.spk2Rot],
-  ];
+  const spots = [[params.subX, params.subZ, params.subRot]];
   audioGear.forEach((item, i) => {
     const [x, z, rot] = spots[i];
     item.group.visible = params.audioVisible;
@@ -2259,6 +2262,7 @@ function buildGui() {
   top.addColor(params, "colorLuzArriba").name("color").onChange(applyTopLight);
 
   const tapa = gui.addFolder("soterradín");
+  tapa.add(params, "tapaVisible").name("visible").onChange(placeLid);
   tapa.add(params, "tapaAngulada").name("angulada").onChange(placeLid);
   tapa.add(params, "tapaAngulo", 15, 150, 1).name("inclinación").onChange(placeLid);
   tapa.add(params, "tapaRotY", -180, 180, 1).name("girar").onChange(placeLid);
@@ -2272,12 +2276,6 @@ function buildGui() {
   sub.add(params, "subX", -4, 4, 0.01).name("sub x").onChange(placeAudioGear);
   sub.add(params, "subZ", -3, 3.5, 0.01).name("sub z").onChange(placeAudioGear);
   sub.add(params, "subRot", -180, 180, 1).name("sub rotación").onChange(placeAudioGear);
-  sub.add(params, "spk1X", -4, 4, 0.01).name("altavoz 1 x").onChange(placeAudioGear);
-  sub.add(params, "spk1Z", -3, 3.5, 0.01).name("altavoz 1 z").onChange(placeAudioGear);
-  sub.add(params, "spk1Rot", -180, 180, 1).name("altavoz 1 rotación").onChange(placeAudioGear);
-  sub.add(params, "spk2X", -4, 4, 0.01).name("altavoz 2 x").onChange(placeAudioGear);
-  sub.add(params, "spk2Z", -3, 3.5, 0.01).name("altavoz 2 z").onChange(placeAudioGear);
-  sub.add(params, "spk2Rot", -180, 180, 1).name("altavoz 2 rotación").onChange(placeAudioGear);
 
   gui.foldersRecursive().forEach((folder) => folder.close());
 }
